@@ -11,9 +11,21 @@ import {
 import { CreditCapacitySection } from './components/CreditCapacitySection.tsx';
 import { OfferForm } from './components/OfferForm.tsx';
 import { ResultCard } from './components/ResultCard.tsx';
-import { calculateOffer, SAMPLE_OFFER, validateOfferInput } from './lib/calculator.ts';
+import {
+  calculateOffer,
+  EMPTY_RAW_FIELDS,
+  offerInputToRawFields,
+  SAMPLE_OFFER,
+  validateOfferForm,
+} from './lib/calculator.ts';
+import type { OfferScenario } from './lib/offerScenarios.ts';
 import { buildDeterministicSummary } from './lib/summaryGuard.ts';
-import type { CalculationResult, OfferInput, ValidationIssue } from './lib/types.ts';
+import type {
+  CalculationResult,
+  OfferInput,
+  OfferRawFields,
+  ValidationIssue,
+} from './lib/types.ts';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -62,6 +74,8 @@ export default function App() {
   const [step, setStep] = useState<'home' | 'form'>('home');
   const [sourceLabel, setSourceLabel] = useState<'sample' | 'screenshot' | 'manual'>('manual');
   const [offerInput, setOfferInput] = useState<OfferInput>(EMPTY_OFFER);
+  const [rawFields, setRawFields] = useState<OfferRawFields>(EMPTY_RAW_FIELDS);
+  const [selectedScenario, setSelectedScenario] = useState<OfferScenario | null>(null);
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
 
@@ -100,6 +114,8 @@ export default function App() {
     clearCalculationState();
     setExtractError(null);
     setOfferInput(EMPTY_OFFER);
+    setRawFields(EMPTY_RAW_FIELDS);
+    setSelectedScenario(null);
     setSourceLabel('manual');
     setStep('form');
   };
@@ -108,6 +124,8 @@ export default function App() {
     clearCalculationState();
     setExtractError(null);
     setOfferInput({ ...SAMPLE_OFFER });
+    setRawFields(offerInputToRawFields(SAMPLE_OFFER));
+    setSelectedScenario(null);
     setSourceLabel('sample');
     setStep('form');
   };
@@ -116,10 +134,34 @@ export default function App() {
     clearCalculationState();
     setExtractError(null);
     setOfferInput(EMPTY_OFFER);
+    setRawFields(EMPTY_RAW_FIELDS);
+    setSelectedScenario(null);
     setStep('home');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+  };
+
+  const handleClearManual = () => {
+    clearCalculationState();
+    setExtractError(null);
+    setOfferInput({ ...EMPTY_OFFER, singlePayment: false, tenorUnit: 'month' });
+    setRawFields(EMPTY_RAW_FIELDS);
+    setSelectedScenario(null);
+    setSourceLabel('manual');
+  };
+
+  const handleSelectScenario = (scenario: OfferScenario) => {
+    clearCalculationState();
+    setExtractError(null);
+    setOfferInput({
+      ...EMPTY_OFFER,
+      singlePayment: scenario.singlePayment,
+      tenorUnit: scenario.tenorUnit,
+    });
+    setRawFields({ ...scenario.rawFields });
+    setSelectedScenario(scenario);
+    setSourceLabel('manual');
   };
 
   const handleFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -172,6 +214,8 @@ export default function App() {
       }
 
       setOfferInput(payload.extracted);
+      setRawFields(offerInputToRawFields(payload.extracted));
+      setSelectedScenario(null);
       setSourceLabel('screenshot');
       setStep('form');
     } catch {
@@ -186,8 +230,9 @@ export default function App() {
     }
   };
 
-  const handleFormChange = (next: OfferInput) => {
-    setOfferInput(next);
+  const handleFormChange = (nextValue: OfferInput, nextRaw: OfferRawFields) => {
+    setOfferInput(nextValue);
+    setRawFields(nextRaw);
     if (errors.length > 0 || needsConfirmation) {
       setErrors([]);
       setNeedsConfirmation(false);
@@ -247,7 +292,7 @@ export default function App() {
   };
 
   const handleSubmitForm = () => {
-    const check = validateOfferInput(offerInput);
+    const check = validateOfferForm(rawFields, offerInput);
     if (check.errors.length > 0) {
       setErrors(check.errors);
       setNeedsConfirmation(false);
@@ -266,11 +311,18 @@ export default function App() {
       return;
     }
 
-    void runCalculation(offerInput);
+    void runCalculation(check.parsedInput);
   };
 
   const handleConfirmLessThanPrice = () => {
-    void runCalculation(offerInput);
+    const check = validateOfferForm(rawFields, offerInput);
+    if (check.errors.length > 0) {
+      setErrors(check.errors);
+      setNeedsConfirmation(false);
+      setResult(null);
+      return;
+    }
+    void runCalculation(check.parsedInput);
   };
 
   const handleAdviceCheckSubmit = (e: React.FormEvent) => {
@@ -523,6 +575,7 @@ export default function App() {
 
               <OfferForm
                 value={offerInput}
+                rawFields={rawFields}
                 onChange={handleFormChange}
                 onSubmit={handleSubmitForm}
                 onConfirmLessThanPrice={handleConfirmLessThanPrice}
@@ -532,6 +585,10 @@ export default function App() {
                 previewBaseAmount={previewTotals.baseAmount}
                 sourceLabel={sourceLabel}
                 onReset={handleReset}
+                onUseSample={handleUseSample}
+                onSelectScenario={handleSelectScenario}
+                onClearManual={handleClearManual}
+                selectedScenario={selectedScenario}
               />
 
               <div className="flex flex-wrap items-center justify-between gap-3 px-1">
@@ -547,13 +604,6 @@ export default function App() {
                     <Camera className="w-4 h-4" aria-hidden="true" />
                   )}
                   {extracting ? 'Membaca gambar...' : 'Unggah gambar lain'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleUseSample}
-                  className="min-h-[44px] px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                >
-                  Isi ulang dengan contoh
                 </button>
               </div>
             </div>

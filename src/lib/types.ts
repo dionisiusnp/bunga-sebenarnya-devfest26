@@ -13,6 +13,16 @@ export interface OfferInput {
   lateFeeNote: string | null;
 }
 
+export interface OfferRawFields {
+  itemPrice: string;
+  cashReceived: string;
+  tenor: string;
+  installment: string;
+  upfrontFee: string;
+  recurringFee: string;
+  totalRepayment: string;
+}
+
 export interface ScheduleRow {
   period: number;
   label: string;

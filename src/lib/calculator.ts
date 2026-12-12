@@ -1,4 +1,15 @@
-import type { CalculationResult, OfferInput, ScheduleRow, TenorUnit, ValidationIssue } from './types.ts';
+import { formatInputNumber } from './format.ts';
+import type {
+  CalculationResult,
+  OfferInput,
+  OfferRawFields,
+  ScheduleRow,
+  TenorUnit,
+  ValidationIssue,
+} from './types.ts';
+
+export const MAX_OFFER_AMOUNT = 1_000_000_000_000; // 1e12
+export const TOO_LARGE_ERROR = 'Nilai terlalu besar (maksimal Rp 1.000.000.000.000).';
 
 export const SAMPLE_OFFER: OfferInput = {
   itemPrice: 3_000_000,
@@ -12,6 +23,99 @@ export const SAMPLE_OFFER: OfferInput = {
   totalRepayment: null,
   lateFeeNote: null,
 };
+
+export const EMPTY_RAW_FIELDS: OfferRawFields = {
+  itemPrice: '',
+  cashReceived: '',
+  tenor: '',
+  installment: '',
+  upfrontFee: '',
+  recurringFee: '',
+  totalRepayment: '',
+};
+
+export function offerInputToRawFields(input: OfferInput): OfferRawFields {
+  return {
+    itemPrice: formatInputNumber(input.itemPrice),
+    cashReceived: formatInputNumber(input.cashReceived),
+    tenor: input.tenor !== null ? String(input.tenor) : '',
+    installment: formatInputNumber(input.installment),
+    upfrontFee: formatInputNumber(input.upfrontFee),
+    recurringFee: formatInputNumber(input.recurringFee),
+    totalRepayment: formatInputNumber(input.totalRepayment),
+  };
+}
+
+export interface StrictParseResult {
+  kind: 'empty' | 'valid' | 'invalid' | 'too_large';
+  value: number | null;
+}
+
+export function parseStrictMoney(raw: string): StrictParseResult {
+  const noSpaces = raw.replace(/\s+/g, '');
+  if (noSpaces === '') {
+    return { kind: 'empty', value: null };
+  }
+  if (noSpaces.includes(',')) {
+    return { kind: 'invalid', value: null };
+  }
+  if (noSpaces.includes('.')) {
+    const parts = noSpaces.split('.');
+    const validGrouping =
+      parts[0].replace(/^-/, '').length >= 1 &&
+      parts.slice(1).every((p) => /^\d{3}$/.test(p));
+    if (!validGrouping) {
+      return { kind: 'invalid', value: null };
+    }
+  }
+  const cleaned = noSpaces.replace(/\./g, '');
+  if (!/^-?\d+$/.test(cleaned)) {
+    return { kind: 'invalid', value: null };
+  }
+  const normalized = cleaned.replace(/^(-?)0+(?=\d)/, '$1');
+  const num = Number(normalized);
+  if (!Number.isFinite(num)) {
+    return normalized.startsWith('-')
+      ? { kind: 'invalid', value: null }
+      : { kind: 'too_large', value: null };
+  }
+  if (num > MAX_OFFER_AMOUNT) {
+    return { kind: 'too_large', value: null };
+  }
+  if (!Number.isSafeInteger(num)) {
+    return { kind: 'invalid', value: null };
+  }
+  return { kind: 'valid', value: num };
+}
+
+export function parseStrictTenor(raw: string): StrictParseResult {
+  const noSpaces = raw.replace(/\s+/g, '');
+  if (noSpaces === '') {
+    return { kind: 'empty', value: null };
+  }
+  if (noSpaces.includes(',')) {
+    return { kind: 'invalid', value: null };
+  }
+  if (noSpaces.includes('.')) {
+    const parts = noSpaces.split('.');
+    const validGrouping =
+      parts[0].replace(/^-/, '').length >= 1 &&
+      parts.slice(1).every((p) => /^\d{3}$/.test(p));
+    if (!validGrouping) {
+      return { kind: 'invalid', value: null };
+    }
+  }
+  const cleaned = noSpaces.replace(/\./g, '');
+  if (!/^-?\d+$/.test(cleaned)) {
+    return { kind: 'invalid', value: null };
+  }
+  const normalized = cleaned.replace(/^(-?)0+(?=\d)/, '$1');
+  const num = Number(normalized);
+  if (!Number.isSafeInteger(num)) {
+    return { kind: 'invalid', value: null };
+  }
+  return { kind: 'valid', value: num };
+}
 
 export function solveRateByBisection(
   netReceived: number,
@@ -57,6 +161,245 @@ export interface ValidationCheck {
   previewBaseAmount: number | null;
 }
 
+export interface RawValidationCheck extends ValidationCheck {
+  parsedInput: OfferInput;
+}
+
+export function validateOfferForm(
+  raw: OfferRawFields,
+  baseInput: OfferInput,
+): RawValidationCheck {
+  const tenorUnit: TenorUnit = baseInput.tenorUnit ?? 'month';
+  const singlePayment = Boolean(baseInput.singlePayment);
+  const isSingleOrDaily = singlePayment || tenorUnit === 'day';
+
+  const pItemPrice = parseStrictMoney(raw.itemPrice);
+  const pCashReceived = parseStrictMoney(raw.cashReceived);
+  const pTenor = parseStrictTenor(raw.tenor);
+  const pInstallment = parseStrictMoney(raw.installment);
+  const pUpfrontFee = parseStrictMoney(raw.upfrontFee);
+  const pRecurringFee = parseStrictMoney(raw.recurringFee);
+  const pTotalRepayment = parseStrictMoney(raw.totalRepayment);
+
+  const parsedInput: OfferInput = {
+    itemPrice: pItemPrice.kind === 'valid' ? pItemPrice.value : null,
+    cashReceived: pCashReceived.kind === 'valid' ? pCashReceived.value : null,
+    tenor: pTenor.kind === 'valid' ? pTenor.value : null,
+    tenorUnit,
+    installment: pInstallment.kind === 'valid' ? pInstallment.value : null,
+    upfrontFee: pUpfrontFee.kind === 'valid' ? pUpfrontFee.value : null,
+    recurringFee: pRecurringFee.kind === 'valid' ? pRecurringFee.value : null,
+    singlePayment,
+    totalRepayment: pTotalRepayment.kind === 'valid' ? pTotalRepayment.value : null,
+    lateFeeNote: baseInput.lateFeeNote,
+  };
+
+  const errors: ValidationIssue[] = [];
+
+  if (pUpfrontFee.kind === 'too_large') {
+    errors.push({ field: 'upfrontFee', message: TOO_LARGE_ERROR });
+  } else if (pUpfrontFee.kind === 'invalid') {
+    errors.push({
+      field: 'upfrontFee',
+      message: 'Biaya awal harus berupa angka bulat 0 atau lebih.',
+    });
+  } else if ((pUpfrontFee.value ?? 0) < 0) {
+    errors.push({ field: 'upfrontFee', message: 'Biaya awal tidak boleh negatif.' });
+  }
+
+  if (!singlePayment) {
+    if (pRecurringFee.kind === 'too_large') {
+      errors.push({ field: 'recurringFee', message: TOO_LARGE_ERROR });
+    } else if (pRecurringFee.kind === 'invalid') {
+      errors.push({
+        field: 'recurringFee',
+        message: 'Biaya rutin harus berupa angka bulat 0 atau lebih.',
+      });
+    } else if ((pRecurringFee.value ?? 0) < 0) {
+      errors.push({ field: 'recurringFee', message: 'Biaya rutin tidak boleh negatif.' });
+    }
+  }
+
+  // Tenor validation (rejects decimals/commas/non-numeric)
+  if (pTenor.kind === 'empty' || pTenor.kind === 'invalid' || pTenor.value === null) {
+    errors.push({
+      field: 'tenor',
+      message: 'Tenor wajib berupa bilangan bulat positif.',
+    });
+  } else if (tenorUnit === 'month' && (pTenor.value < 1 || pTenor.value > 360)) {
+    errors.push({
+      field: 'tenor',
+      message: 'Tenor bulanan harus antara 1 sampai 360 bulan.',
+    });
+  } else if (tenorUnit === 'day' && (pTenor.value < 1 || pTenor.value > 365)) {
+    errors.push({
+      field: 'tenor',
+      message: 'Tenor harian harus antara 1 sampai 365 hari.',
+    });
+  }
+
+  const upfrontFee = pUpfrontFee.kind === 'valid' ? (pUpfrontFee.value ?? 0) : 0;
+  const recurringFee = pRecurringFee.kind === 'valid' ? (pRecurringFee.value ?? 0) : 0;
+
+  if (isSingleOrDaily) {
+    if (pCashReceived.kind === 'too_large') {
+      errors.push({ field: 'cashReceived', message: TOO_LARGE_ERROR });
+    } else if (pCashReceived.kind === 'invalid') {
+      errors.push({
+        field: 'cashReceived',
+        message: 'Dana diterima harus lebih dari 0.',
+      });
+    } else if (pCashReceived.kind === 'valid' && (pCashReceived.value ?? 0) <= 0) {
+      errors.push({
+        field: 'cashReceived',
+        message: 'Dana diterima harus lebih dari 0.',
+      });
+    }
+
+    if (pItemPrice.kind === 'too_large') {
+      errors.push({ field: 'itemPrice', message: TOO_LARGE_ERROR });
+    } else if (pItemPrice.kind === 'invalid') {
+      errors.push({
+        field: 'itemPrice',
+        message: 'Harga barang atau pokok pinjaman harus lebih dari 0.',
+      });
+    } else if (pItemPrice.kind === 'valid' && (pItemPrice.value ?? 0) <= 0) {
+      errors.push({
+        field: 'itemPrice',
+        message: 'Harga barang atau pokok pinjaman harus lebih dari 0.',
+      });
+    }
+
+    const hasCash = pCashReceived.kind === 'valid' && (pCashReceived.value ?? 0) > 0;
+    const hasPrice = pItemPrice.kind === 'valid' && (pItemPrice.value ?? 0) > 0;
+    if (
+      !hasCash &&
+      !hasPrice &&
+      pCashReceived.kind === 'empty' &&
+      pItemPrice.kind === 'empty'
+    ) {
+      errors.push({
+        field: 'cashReceived',
+        message: 'Isi dana diterima atau harga barang dengan angka lebih dari 0.',
+      });
+    }
+
+    const usesSinglePayment = singlePayment || pTotalRepayment.kind !== 'empty';
+    if (usesSinglePayment) {
+      if (pTotalRepayment.kind === 'too_large') {
+        errors.push({ field: 'totalRepayment', message: TOO_LARGE_ERROR });
+      } else if (
+        pTotalRepayment.kind !== 'valid' ||
+        (pTotalRepayment.value ?? 0) <= 0
+      ) {
+        errors.push({
+          field: 'totalRepayment',
+          message: 'Total pelunasan harus lebih dari 0.',
+        });
+      }
+    } else {
+      if (pInstallment.kind === 'too_large') {
+        errors.push({ field: 'installment', message: TOO_LARGE_ERROR });
+      } else if (pInstallment.kind !== 'valid' || (pInstallment.value ?? 0) <= 0) {
+        errors.push({
+          field: 'installment',
+          message: 'Cicilan per periode harus lebih dari 0.',
+        });
+      }
+    }
+
+    if (errors.length === 0 && parsedInput.tenor !== null) {
+      const netReceived =
+        parsedInput.cashReceived !== null
+          ? parsedInput.cashReceived
+          : (parsedInput.itemPrice ?? 0) - upfrontFee;
+
+      if (netReceived <= 0) {
+        errors.push({
+          field: 'upfrontFee',
+          message: 'Dana bersih yang diterima (harga dikurangi biaya awal) harus lebih dari 0.',
+        });
+      }
+
+      const baseAmount =
+        parsedInput.cashReceived !== null
+          ? parsedInput.cashReceived
+          : (parsedInput.itemPrice ?? 0);
+      const totalPaid = usesSinglePayment
+        ? (parsedInput.cashReceived !== null ? 0 : upfrontFee) +
+          (parsedInput.totalRepayment ?? 0)
+        : upfrontFee + parsedInput.tenor * ((parsedInput.installment ?? 0) + recurringFee);
+
+      return {
+        parsedInput,
+        errors,
+        needsLessThanPriceConfirmation: errors.length === 0 && totalPaid < baseAmount,
+        previewTotalPaid: totalPaid,
+        previewBaseAmount: baseAmount,
+      };
+    }
+
+    return {
+      parsedInput,
+      errors,
+      needsLessThanPriceConfirmation: false,
+      previewTotalPaid: null,
+      previewBaseAmount: null,
+    };
+  }
+
+  // Monthly installment validation
+  if (pItemPrice.kind === 'too_large') {
+    errors.push({ field: 'itemPrice', message: TOO_LARGE_ERROR });
+  } else if (pItemPrice.kind !== 'valid' || (pItemPrice.value ?? 0) <= 0) {
+    errors.push({
+      field: 'itemPrice',
+      message: 'Harga barang atau pokok pinjaman harus lebih dari 0.',
+    });
+  }
+
+  if (pInstallment.kind === 'too_large') {
+    errors.push({ field: 'installment', message: TOO_LARGE_ERROR });
+  } else if (pInstallment.kind !== 'valid' || (pInstallment.value ?? 0) <= 0) {
+    errors.push({
+      field: 'installment',
+      message: 'Cicilan per bulan harus lebih dari 0.',
+    });
+  }
+
+  if (
+    errors.length === 0 &&
+    parsedInput.itemPrice !== null &&
+    parsedInput.tenor !== null &&
+    parsedInput.installment !== null
+  ) {
+    const netReceived = parsedInput.itemPrice - upfrontFee;
+    if (netReceived <= 0) {
+      errors.push({
+        field: 'upfrontFee',
+        message: 'Dana bersih (harga dikurangi biaya awal) harus lebih dari 0.',
+      });
+    }
+    const totalPaid = upfrontFee + parsedInput.tenor * (parsedInput.installment + recurringFee);
+    return {
+      parsedInput,
+      errors,
+      needsLessThanPriceConfirmation:
+        errors.length === 0 && totalPaid < parsedInput.itemPrice,
+      previewTotalPaid: totalPaid,
+      previewBaseAmount: parsedInput.itemPrice,
+    };
+  }
+
+  return {
+    parsedInput,
+    errors,
+    needsLessThanPriceConfirmation: false,
+    previewTotalPaid: null,
+    previewBaseAmount: null,
+  };
+}
+
 export function validateOfferInput(input: OfferInput): ValidationCheck {
   const errors: ValidationIssue[] = [];
   const tenorUnit: TenorUnit = input.tenorUnit ?? 'month';
@@ -67,9 +410,13 @@ export function validateOfferInput(input: OfferInput): ValidationCheck {
 
   if (upfrontFee < 0) {
     errors.push({ field: 'upfrontFee', message: 'Biaya awal tidak boleh negatif.' });
+  } else if (upfrontFee > MAX_OFFER_AMOUNT) {
+    errors.push({ field: 'upfrontFee', message: TOO_LARGE_ERROR });
   }
   if (recurringFee < 0) {
     errors.push({ field: 'recurringFee', message: 'Biaya rutin tidak boleh negatif.' });
+  } else if (recurringFee > MAX_OFFER_AMOUNT) {
+    errors.push({ field: 'recurringFee', message: TOO_LARGE_ERROR });
   }
 
   if (input.tenor === null || !Number.isInteger(input.tenor)) {
@@ -104,12 +451,16 @@ export function validateOfferInput(input: OfferInput): ValidationCheck {
         field: 'cashReceived',
         message: 'Dana diterima harus lebih dari 0.',
       });
+    } else if (input.cashReceived !== null && input.cashReceived > MAX_OFFER_AMOUNT) {
+      errors.push({ field: 'cashReceived', message: TOO_LARGE_ERROR });
     }
     if (input.itemPrice !== null && input.itemPrice <= 0) {
       errors.push({
         field: 'itemPrice',
         message: 'Harga barang atau pokok pinjaman harus lebih dari 0.',
       });
+    } else if (input.itemPrice !== null && input.itemPrice > MAX_OFFER_AMOUNT) {
+      errors.push({ field: 'itemPrice', message: TOO_LARGE_ERROR });
     }
 
     const usesSinglePayment = Boolean(input.singlePayment) || input.totalRepayment !== null;
@@ -119,12 +470,16 @@ export function validateOfferInput(input: OfferInput): ValidationCheck {
           field: 'totalRepayment',
           message: 'Total pelunasan harus lebih dari 0.',
         });
+      } else if (input.totalRepayment > MAX_OFFER_AMOUNT) {
+        errors.push({ field: 'totalRepayment', message: TOO_LARGE_ERROR });
       }
     } else if (input.installment === null || input.installment <= 0) {
       errors.push({
         field: 'installment',
         message: 'Cicilan per periode harus lebih dari 0.',
       });
+    } else if (input.installment > MAX_OFFER_AMOUNT) {
+      errors.push({ field: 'installment', message: TOO_LARGE_ERROR });
     }
 
     if (errors.length === 0 && input.tenor !== null) {
@@ -168,12 +523,16 @@ export function validateOfferInput(input: OfferInput): ValidationCheck {
       field: 'itemPrice',
       message: 'Harga barang atau pokok pinjaman harus lebih dari 0.',
     });
+  } else if (input.itemPrice > MAX_OFFER_AMOUNT) {
+    errors.push({ field: 'itemPrice', message: TOO_LARGE_ERROR });
   }
   if (input.installment === null || input.installment <= 0) {
     errors.push({
       field: 'installment',
       message: 'Cicilan per bulan harus lebih dari 0.',
     });
+  } else if (input.installment > MAX_OFFER_AMOUNT) {
+    errors.push({ field: 'installment', message: TOO_LARGE_ERROR });
   }
 
   if (errors.length === 0 && input.itemPrice !== null && input.tenor !== null && input.installment !== null) {

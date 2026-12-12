@@ -56,14 +56,27 @@ export function parseCapacityRupiah(raw: string): ParsedNumberResult {
 }
 
 export function parseRemainingMonths(raw: string): ParsedNumberResult {
-  const trimmed = raw.replace(/\s+/g, '');
-  if (trimmed === '') {
+  const noSpaces = raw.replace(/\s+/g, '');
+  if (noSpaces === '') {
     return { kind: 'empty', value: null };
   }
-  if (!/^-?\d+$/.test(trimmed)) {
+  if (noSpaces.includes(',')) {
     return { kind: 'invalid', value: null };
   }
-  const normalized = trimmed.replace(/^(-?)0+(?=\d)/, '$1');
+  if (noSpaces.includes('.')) {
+    const parts = noSpaces.split('.');
+    const validGrouping =
+      parts[0].replace(/^-/, '').length >= 1 &&
+      parts.slice(1).every((p) => /^\d{3}$/.test(p));
+    if (!validGrouping) {
+      return { kind: 'invalid', value: null };
+    }
+  }
+  const cleaned = noSpaces.replace(/\./g, '');
+  if (!/^-?\d+$/.test(cleaned)) {
+    return { kind: 'invalid', value: null };
+  }
+  const normalized = cleaned.replace(/^(-?)0+(?=\d)/, '$1');
   const num = Number(normalized);
   if (!Number.isSafeInteger(num)) {
     return { kind: 'invalid', value: null };

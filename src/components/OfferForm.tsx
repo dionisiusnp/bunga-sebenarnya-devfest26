@@ -1,11 +1,18 @@
-import React from 'react';
-import { AlertTriangle, Calculator, CheckCircle2, Info } from 'lucide-react';
-import { formatInputNumber, formatRupiah, parseIndonesianInteger } from '../lib/format.ts';
-import type { OfferInput, TenorUnit, ValidationIssue } from '../lib/types.ts';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Calculator, CheckCircle2, ChevronDown, Info } from 'lucide-react';
+import { formatRupiah } from '../lib/format.ts';
+import { OFFER_SCENARIO_GROUPS, type OfferScenario } from '../lib/offerScenarios.ts';
+import type {
+  OfferInput,
+  OfferRawFields,
+  TenorUnit,
+  ValidationIssue,
+} from '../lib/types.ts';
 
 interface OfferFormProps {
   value: OfferInput;
-  onChange: (next: OfferInput) => void;
+  rawFields: OfferRawFields;
+  onChange: (nextValue: OfferInput, nextRaw: OfferRawFields) => void;
   onSubmit: () => void;
   onConfirmLessThanPrice: () => void;
   errors: ValidationIssue[];
@@ -14,6 +21,10 @@ interface OfferFormProps {
   previewBaseAmount: number | null;
   sourceLabel: 'sample' | 'screenshot' | 'manual';
   onReset: () => void;
+  onUseSample: () => void;
+  onSelectScenario: (scenario: OfferScenario) => void;
+  onClearManual: () => void;
+  selectedScenario: OfferScenario | null;
 }
 
 function getFieldError(errors: ValidationIssue[], field: keyof OfferInput): string | null {
@@ -30,6 +41,7 @@ function isAdvicePrompt(text: string | null): boolean {
 
 export function OfferForm({
   value,
+  rawFields,
   onChange,
   onSubmit,
   onConfirmLessThanPrice,
@@ -39,48 +51,65 @@ export function OfferForm({
   previewBaseAmount,
   sourceLabel,
   onReset,
+  onUseSample,
+  onSelectScenario,
+  onClearManual,
+  selectedScenario,
 }: OfferFormProps) {
+  const [scenarioMenuOpen, setScenarioMenuOpen] = useState(false);
+  const scenarioMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        scenarioMenuRef.current &&
+        !scenarioMenuRef.current.contains(event.target as Node)
+      ) {
+        setScenarioMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
   const tenorUnit: TenorUnit = value.tenorUnit ?? 'month';
   const singlePayment = Boolean(value.singlePayment);
   const isSingleOrDaily = singlePayment || tenorUnit === 'day';
 
-  const updateField = <K extends keyof OfferInput>(key: K, fieldValue: OfferInput[K]) => {
-    onChange({ ...value, [key]: fieldValue });
-  };
-
-  const handleMoneyChange = (key: keyof OfferInput, raw: string) => {
-    const parsed = parseIndonesianInteger(raw);
-    updateField(key, parsed as OfferInput[typeof key]);
-  };
-
-  const handleTenorChange = (raw: string) => {
-    const parsed = parseIndonesianInteger(raw);
-    updateField('tenor', parsed);
+  const handleRawFieldChange = (field: keyof OfferRawFields, nextText: string) => {
+    onChange(value, { ...rawFields, [field]: nextText });
   };
 
   const handleModeChange = (nextSingle: boolean) => {
-    onChange({
-      ...value,
-      singlePayment: nextSingle,
-      tenorUnit: nextSingle && value.tenorUnit === null ? 'day' : value.tenorUnit ?? 'month',
-    });
+    onChange(
+      {
+        ...value,
+        singlePayment: nextSingle,
+        tenorUnit: nextSingle && value.tenorUnit === null ? 'day' : value.tenorUnit ?? 'month',
+      },
+      rawFields,
+    );
   };
 
   const handleUnitChange = (nextUnit: TenorUnit) => {
-    onChange({
-      ...value,
-      tenorUnit: nextUnit,
-      singlePayment: nextUnit === 'day' && value.singlePayment === null ? true : value.singlePayment,
-    });
+    onChange(
+      {
+        ...value,
+        tenorUnit: nextUnit,
+        singlePayment:
+          nextUnit === 'day' && value.singlePayment === null ? true : value.singlePayment,
+      },
+      rawFields,
+    );
   };
 
-  const itemPriceEmpty = value.itemPrice === null;
-  const cashReceivedEmpty = value.cashReceived === null;
-  const tenorEmpty = value.tenor === null;
-  const installmentEmpty = value.installment === null;
-  const totalRepaymentEmpty = value.totalRepayment === null;
-  const upfrontFeeEmpty = value.upfrontFee === null;
-  const recurringFeeEmpty = value.recurringFee === null;
+  const itemPriceEmpty = rawFields.itemPrice.trim() === '';
+  const cashReceivedEmpty = rawFields.cashReceived.trim() === '';
+  const tenorEmpty = rawFields.tenor.trim() === '';
+  const installmentEmpty = rawFields.installment.trim() === '';
+  const totalRepaymentEmpty = rawFields.totalRepayment.trim() === '';
+  const upfrontFeeEmpty = rawFields.upfrontFee.trim() === '';
+  const recurringFeeEmpty = rawFields.recurringFee.trim() === '';
 
   const showAdviceNoticeInNote = isAdvicePrompt(value.lateFeeNote);
 
@@ -106,10 +135,84 @@ export function OfferForm({
         <button
           type="button"
           onClick={onReset}
-          className="min-h-[44px] px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           Ulangi
         </button>
+      </div>
+
+      {/* Top Scenario & Sample Controls */}
+      <div className="mt-4 pb-4 border-b border-slate-100 space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative" ref={scenarioMenuRef}>
+            <button
+              type="button"
+              onClick={() => setScenarioMenuOpen((prev) => !prev)}
+              aria-expanded={scenarioMenuOpen}
+              aria-haspopup="menu"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-sm font-semibold text-slate-800 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Pilih skenario contoh
+              <ChevronDown className="w-4 h-4 text-slate-600" aria-hidden="true" />
+            </button>
+
+            {scenarioMenuOpen && (
+              <div
+                role="menu"
+                className="absolute left-0 mt-2 w-72 sm:w-80 max-h-96 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-30"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setScenarioMenuOpen(false);
+                    onClearManual();
+                  }}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-left text-sm font-semibold text-slate-800 hover:bg-slate-50 border-b border-slate-100 cursor-pointer"
+                >
+                  Kosongkan (isi manual sendiri)
+                </button>
+
+                {OFFER_SCENARIO_GROUPS.map((grp) => (
+                  <div key={grp.group} className="pt-1.5">
+                    <div className="px-3.5 py-1 text-xs font-semibold text-slate-500 bg-slate-50/70">
+                      {grp.group}
+                    </div>
+                    {grp.items.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setScenarioMenuOpen(false);
+                          onSelectScenario(item);
+                        }}
+                        className="w-full min-h-[44px] px-3.5 py-2 text-left text-sm text-slate-800 hover:bg-slate-50 hover:text-teal-800 transition-colors cursor-pointer"
+                      >
+                        {item.name}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onUseSample}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Isi ulang dengan contoh
+          </button>
+        </div>
+
+        {selectedScenario && (
+          <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 leading-relaxed">
+            Skenario: <strong className="text-slate-900">{selectedScenario.name}</strong>. Hasil
+            yang diharapkan: {selectedScenario.expected}
+          </p>
+        )}
       </div>
 
       <form
@@ -134,7 +237,7 @@ export function OfferForm({
               <button
                 type="button"
                 onClick={() => handleModeChange(false)}
-                className={`min-h-[44px] px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                   !singlePayment
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -145,7 +248,7 @@ export function OfferForm({
               <button
                 type="button"
                 onClick={() => handleModeChange(true)}
-                className={`min-h-[44px] px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                   singlePayment
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -168,7 +271,7 @@ export function OfferForm({
               <button
                 type="button"
                 onClick={() => handleUnitChange('month')}
-                className={`min-h-[44px] px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                   tenorUnit === 'month'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -179,7 +282,7 @@ export function OfferForm({
               <button
                 type="button"
                 onClick={() => handleUnitChange('day')}
-                className={`min-h-[44px] px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                   tenorUnit === 'day'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -208,8 +311,8 @@ export function OfferForm({
                   id="cashReceived"
                   inputMode="numeric"
                   type="text"
-                  value={formatInputNumber(value.cashReceived)}
-                  onChange={(e) => handleMoneyChange('cashReceived', e.target.value)}
+                  value={rawFields.cashReceived}
+                  onChange={(e) => handleRawFieldChange('cashReceived', e.target.value)}
                   placeholder="Contoh: 800.000"
                   className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border text-base font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700 ${
                     getFieldError(errors, 'cashReceived')
@@ -242,8 +345,8 @@ export function OfferForm({
                   id="itemPrice"
                   inputMode="numeric"
                   type="text"
-                  value={formatInputNumber(value.itemPrice)}
-                  onChange={(e) => handleMoneyChange('itemPrice', e.target.value)}
+                  value={rawFields.itemPrice}
+                  onChange={(e) => handleRawFieldChange('itemPrice', e.target.value)}
                   placeholder="Opsional jika dana diterima diisi"
                   className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border text-base font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700 ${
                     getFieldError(errors, 'itemPrice')
@@ -274,8 +377,8 @@ export function OfferForm({
                 id="itemPrice"
                 inputMode="numeric"
                 type="text"
-                value={formatInputNumber(value.itemPrice)}
-                onChange={(e) => handleMoneyChange('itemPrice', e.target.value)}
+                value={rawFields.itemPrice}
+                onChange={(e) => handleRawFieldChange('itemPrice', e.target.value)}
                 placeholder="Contoh: 3.000.000"
                 className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border text-base font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700 ${
                   getFieldError(errors, 'itemPrice')
@@ -307,8 +410,8 @@ export function OfferForm({
               id="tenor"
               inputMode="numeric"
               type="text"
-              value={value.tenor !== null ? String(value.tenor) : ''}
-              onChange={(e) => handleTenorChange(e.target.value)}
+              value={rawFields.tenor}
+              onChange={(e) => handleRawFieldChange('tenor', e.target.value)}
               placeholder={tenorUnit === 'day' ? '1 - 365 hari' : '1 - 360 bulan'}
               className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border text-base font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700 ${
                 getFieldError(errors, 'tenor')
@@ -326,7 +429,7 @@ export function OfferForm({
           </div>
 
           {/* Payment amount: totalRepayment OR installment */}
-          {singlePayment || (tenorUnit === 'day' && value.totalRepayment !== null) ? (
+          {singlePayment || (tenorUnit === 'day' && rawFields.totalRepayment.trim() !== '') ? (
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label htmlFor="totalRepayment" className="text-sm font-medium text-slate-800">
@@ -340,8 +443,8 @@ export function OfferForm({
                 id="totalRepayment"
                 inputMode="numeric"
                 type="text"
-                value={formatInputNumber(value.totalRepayment)}
-                onChange={(e) => handleMoneyChange('totalRepayment', e.target.value)}
+                value={rawFields.totalRepayment}
+                onChange={(e) => handleRawFieldChange('totalRepayment', e.target.value)}
                 placeholder="Contoh: 1.200.000"
                 className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border text-base font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700 ${
                   getFieldError(errors, 'totalRepayment')
@@ -371,8 +474,8 @@ export function OfferForm({
                 id="installment"
                 inputMode="numeric"
                 type="text"
-                value={formatInputNumber(value.installment)}
-                onChange={(e) => handleMoneyChange('installment', e.target.value)}
+                value={rawFields.installment}
+                onChange={(e) => handleRawFieldChange('installment', e.target.value)}
                 placeholder="Contoh: 500.000"
                 className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border text-base font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700 ${
                   getFieldError(errors, 'installment')
@@ -406,8 +509,8 @@ export function OfferForm({
               id="upfrontFee"
               inputMode="numeric"
               type="text"
-              value={formatInputNumber(value.upfrontFee)}
-              onChange={(e) => handleMoneyChange('upfrontFee', e.target.value)}
+              value={rawFields.upfrontFee}
+              onChange={(e) => handleRawFieldChange('upfrontFee', e.target.value)}
               placeholder="0 jika tidak ada"
               className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border text-base font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700 ${
                 getFieldError(errors, 'upfrontFee')
@@ -438,8 +541,8 @@ export function OfferForm({
                 id="recurringFee"
                 inputMode="numeric"
                 type="text"
-                value={formatInputNumber(value.recurringFee)}
-                onChange={(e) => handleMoneyChange('recurringFee', e.target.value)}
+                value={rawFields.recurringFee}
+                onChange={(e) => handleRawFieldChange('recurringFee', e.target.value)}
                 placeholder="0 jika tidak ada"
                 className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border text-base font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700 ${
                   getFieldError(errors, 'recurringFee')
@@ -467,7 +570,9 @@ export function OfferForm({
             id="lateFeeNote"
             type="text"
             value={value.lateFeeNote ?? ''}
-            onChange={(e) => updateField('lateFeeNote', e.target.value || null)}
+            onChange={(e) =>
+              onChange({ ...value, lateFeeNote: e.target.value || null }, rawFields)
+            }
             placeholder="Contoh: Denda 0,5% per hari jika telat"
             className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700"
           />
@@ -510,7 +615,7 @@ export function OfferForm({
               <button
                 type="button"
                 onClick={onConfirmLessThanPrice}
-                className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl bg-amber-900 hover:bg-amber-950 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl bg-amber-900 hover:bg-amber-950 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                 Angka sudah benar, tetap hitung
