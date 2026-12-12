@@ -11,6 +11,15 @@ Alat hitung transparan untuk melihat biaya asli, bunga efektif tahunan, dan rasi
 
 ---
 
+## Cara mencoba cepat untuk juri
+
+1. Buka aplikasi live pada tautan di atas: https://bunga-sebenarnya-344294241321.asia-east1.run.app.
+2. Tekan **Coba contoh** di bilah atas atau buka tombol **Panduan** di sudut kanan bawah untuk melihat ringkasan alur dan pintasan contoh.
+3. Pilih **Isi manual**, lalu buka dropdown **Pilih skenario contoh** untuk menguji skenario **Positif**, **Negatif**, maupun **Tepi**, lalu tekan **Hitung**.
+4. Buka bagian **Kapasitas Kredit**, tekan **Isi data contoh**, lalu pilih skenario **S2 · Mepet** untuk melihat rasio DSR dan selisih terhadap patokan `30%`, `35%`, dan `40%`.
+
+---
+
 ## Permasalahan
 
 Setiap hari masyarakat Indonesia menerima tawaran paylater, cicilan barang, maupun pinjaman online (pinjol) yang sering kali menonjolkan cicilan ringan atau bunga per bulan rendah, sementara biaya admin di muka, biaya layanan rutin per periode, dan tenor singkat harian membuat biaya sebenarnya jauh lebih tinggi. Di sisi lain, calon peminjam kerap tidak mengetahui apakah gabungan **seluruh cicilan bulanannya**—termasuk tawaran baru—masih berada di bawah atau sudah melebihi penghasilan bulanan mereka.
@@ -44,6 +53,23 @@ Setiap hari masyarakat Indonesia menerima tawaran paylater, cicilan barang, maup
    - Setiap angka pada ringkasan diperiksa oleh penjaga angka (*number guard*); jika melenceng atau gagal, aplikasi otomatis menampilkan template deterministik.
 6. **Kotak Penolakan Saran (`Batas Alat`)**
    - Menegaskan bahwa alat ini hanya menghitung fakta angka dan menolak memberikan rekomendasi untuk mengambil atau menolak penawaran.
+7. **Form manual dengan skenario contoh**
+   - Dropdown **Pilih skenario contoh** di bagian atas form manual menyediakan pilihan **Kosongkan (isi manual sendiri)** serta **25 skenario** dalam tiga kelompok:
+     - **Positif (`P1`–`P6`)**: kasus normal seperti cicilan tanpa bunga, bunga kecil, biaya admin + biaya rutin, tenor 12 bulan, biaya awal di muka, dan pinjaman online harian sekali bayar.
+     - **Negatif (`N1`–`N10`)**: kasus validasi kesalahan input seperti harga `0`, tenor `0` atau `361` bulan, nilai negatif atau huruf, tenor desimal `6,5`, serta nominal di atas `Rp 1.000.000.000.000`.
+     - **Tepi (`E1`–`E9`)**: kasus batas seperti total bayar lebih kecil dari harga barang, tenor `1` dan `360` bulan, tenor `1` dan `365` hari, serta batas nilai maksimum.
+   - Setiap skenario mengisi kolom tanpa menghitung otomatis dan menampilkan catatan hasil yang diharapkan agar pengguna dapat membandingkannya setelah menekan tombol **Hitung**.
+8. **Teks bantuan**
+   - Setiap kolom input dan label hasil dilengkapi teks bantuan berbahasa sehari-hari yang mudah dipahami serta tombol info **`?`** yang membuka penjelasan singkat beserta contoh angka.
+9. **Panduan penggunaan**
+   - Tombol mengambang **Panduan** di sudut kanan bawah membuka modal panduan yang dapat diakses lewat keyboard dan berisi 8 bagian lengkap: *mulai cepat*, *unggah gambar*, *isi manual*, *baca hasil*, *kapasitas kredit*, *batas alat*, *privasi*, dan *istilah sederhana*, lengkap dengan tombol pintasan untuk mencoba contoh (`P2` dan `S2`).
+10. **Ketahanan tata letak responsif**
+    - Tata letak dirancang agar angka panjang hingga `Rp 1 triliun` (`Rp 1.000.000.000.000`) maupun persentase besar tidak meluap atau terpotong pada kartu maupun tabel di lebar layar `320px` hingga `1280px` (`tabular-nums`, penyesuaian ukuran huruf otomatis, pembungkusan kata, grid 2 kolom menjadi 1 kolom di bawah `640px`, serta tabel dengan kolom pertama menempel dan gulir horizontal pada layar sempit).
+
+### Validasi
+
+- **Tenor & Sisa Tenor**: Kolom tenor (dan sisa tenor pada Kapasitas Kredit) hanya menerima bilangan bulat (menolak angka desimal atau koma seperti `6,5`).
+- **Batas Maksimal Nominal**: Seluruh kolom nilai uang (harga/pokok, dana diterima, cicilan, biaya awal, biaya rutin, total pelunasan, penghasilan, dan cicilan berjalan) dibatasi maksimal `Rp 1.000.000.000.000`.
 
 ---
 

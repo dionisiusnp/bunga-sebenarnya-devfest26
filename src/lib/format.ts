@@ -30,3 +30,28 @@ export function parseIndonesianInteger(raw: string): number | null {
   const parsed = Number.parseInt(cleaned, 10);
   return Number.isNaN(parsed) ? null : parsed;
 }
+
+export function getAdaptiveNumericSizeClass(
+  formattedText: string,
+  variant: 'hero' | 'heroLarge' | 'table',
+): string {
+  const len = formattedText.length;
+
+  if (variant === 'table') {
+    if (len > 18) return 'text-xs leading-snug';
+    if (len > 14) return 'text-[13px] leading-snug';
+    return 'text-sm leading-normal';
+  }
+
+  if (variant === 'heroLarge') {
+    if (len > 18) return 'text-lg sm:text-xl leading-snug';
+    if (len > 14) return 'text-xl sm:text-2xl leading-snug';
+    return 'text-2xl sm:text-3xl leading-tight';
+  }
+
+  // 'hero'
+  if (len > 18) return 'text-base sm:text-lg leading-snug';
+  if (len > 14) return 'text-lg sm:text-xl leading-snug';
+  return 'text-xl sm:text-2xl leading-tight';
+}
+
