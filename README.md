@@ -52,7 +52,7 @@ Setiap hari masyarakat Indonesia menerima tawaran paylater, cicilan barang, maup
    - Menyajikan ringkasan singkat berbahasa Indonesia yang faktual tanpa kata perintah atau saran.
    - Setiap angka pada ringkasan diperiksa oleh penjaga angka (*number guard*); jika melenceng atau gagal, aplikasi otomatis menampilkan template deterministik.
 6. **Kotak Penolakan Saran (`Batas Alat`)**
-   - Menegaskan bahwa alat ini hanya menghitung fakta angka dan menolak memberikan rekomendasi untuk mengambil atau menolak penawaran.
+   - Menegaskan bahwa alat ini hanya menghitung fakta angka dan menolak memberikan rekomendasi untuk mengambil atau menolak penawaran, lengkap dengan contoh pertanyaan sekali klik, petunjuk jika kolom kosong, dan pintasan kembali ke kalkulator.
 7. **Form manual dengan skenario contoh**
    - Dropdown **Pilih skenario contoh** di bagian atas form manual menyediakan pilihan **Kosongkan (isi manual sendiri)** serta **25 skenario** dalam tiga kelompok:
      - **Positif (`P1`–`P6`)**: kasus normal seperti cicilan tanpa bunga, bunga kecil, biaya admin + biaya rutin, tenor 12 bulan, biaya awal di muka, dan pinjaman online harian sekali bayar.

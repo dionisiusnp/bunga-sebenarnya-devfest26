@@ -159,7 +159,8 @@ export default function App() {
   } | null>(null);
 
   const [adviceQuery, setAdviceQuery] = useState('');
-  const [adviceNoticeShown, setAdviceNoticeShown] = useState(false);
+  const [checkedAdviceQuestion, setCheckedAdviceQuestion] = useState<string | null>(null);
+  const [adviceEmptyHint, setAdviceEmptyHint] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [demoStepIndex, setDemoStepIndex] = useState<number | null>(null);
 
@@ -500,10 +501,20 @@ export default function App() {
     void runCalculation(check.parsedInput, true);
   };
 
+  const runAdviceCheck = (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      setCheckedAdviceQuestion(null);
+      setAdviceEmptyHint(true);
+      return;
+    }
+    setAdviceEmptyHint(false);
+    setCheckedAdviceQuestion(trimmed);
+  };
+
   const handleAdviceCheckSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adviceQuery.trim()) return;
-    setAdviceNoticeShown(true);
+    runAdviceCheck(adviceQuery);
   };
 
   const handleCheckCapacityFromOffer = (computed: CalculationResult) => {
@@ -855,10 +866,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setAdviceQuery('Apakah tawaran ini sebaiknya saya ambil?');
-                setAdviceNoticeShown(true);
+                const sampleQ = 'Apakah tawaran ini layak diambil?';
+                setAdviceQuery(sampleQ);
+                runAdviceCheck(sampleQ);
               }}
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs sm:text-sm font-medium text-slate-800 transition-colors cursor-pointer text-left wrap-anywhere"
+              className="min-h-[44px] max-w-full px-4 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs sm:text-sm font-medium text-slate-800 transition-colors cursor-pointer text-left wrap-anywhere"
             >
               Apakah tawaran ini layak diambil?
             </button>
@@ -874,7 +886,7 @@ export default function App() {
               value={adviceQuery}
               onChange={(e) => {
                 setAdviceQuery(e.target.value);
-                if (adviceNoticeShown) setAdviceNoticeShown(false);
+                if (adviceEmptyHint) setAdviceEmptyHint(false);
               }}
               placeholder="Contoh: Sebaiknya ambil tawaran ini atau tidak?"
               className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700"
@@ -887,16 +899,45 @@ export default function App() {
             </button>
           </form>
 
-          {adviceNoticeShown && (
-            <div
-              role="status"
-              className="p-4 rounded-xl border border-slate-300 bg-slate-50 text-sm text-slate-800 leading-relaxed wrap-anywhere"
-            >
-              {isAdviceQuestion(adviceQuery)
-                ? 'Alat ini tidak memberikan saran keuangan atau rekomendasi untuk mengambil atau menolak penawaran. Keputusan keuangan sepenuhnya menjadi pertimbangan Anda sendiri berdasarkan angka dan kemampuan bayar Anda.'
-                : 'Alat ini hanya menghitung total pembayaran, selisih biaya, suku bunga per periode, bunga nominal tahunan, bunga efektif tahunan, dan jadwal pembayaran berdasarkan angka yang Anda konfirmasi. Alat ini tidak memberikan saran keuangan.'}
-            </div>
-          )}
+          <div aria-live="polite" className="min-w-0">
+            {adviceEmptyHint && (
+              <p className="text-xs font-medium text-amber-800 wrap-anywhere">
+                Ketik pertanyaan dulu, atau pilih contoh di atas.
+              </p>
+            )}
+
+            {checkedAdviceQuestion !== null && (
+              <div className="p-4 rounded-xl border border-slate-300 bg-slate-50 space-y-2.5 text-sm text-slate-800 leading-relaxed wrap-anywhere">
+                <p className="text-xs text-slate-500 wrap-anywhere">
+                  Pertanyaan Anda:{' '}
+                  <span className="font-medium text-slate-700">{checkedAdviceQuestion}</span>
+                </p>
+                <p>
+                  {isAdviceQuestion(checkedAdviceQuestion)
+                    ? 'Alat ini tidak memberikan saran keuangan atau rekomendasi untuk mengambil atau menolak penawaran. Keputusan keuangan sepenuhnya menjadi pertimbangan Anda sendiri berdasarkan angka dan kemampuan bayar Anda.'
+                    : 'Alat ini hanya menghitung total pembayaran, selisih biaya, suku bunga per periode, bunga nominal tahunan, bunga efektif tahunan, dan jadwal pembayaran berdasarkan angka yang Anda konfirmasi. Alat ini tidak memberikan saran keuangan.'}
+                </p>
+                <p className="pt-2 border-t border-slate-200 text-xs text-slate-600 wrap-anywhere">
+                  <strong className="text-slate-800">Yang bisa dibantu alat ini:</strong> Hitung
+                  bunga efektif, total biaya dan jadwal bayar, serta cek kapasitas kredit;
+                  keputusan tetap di tangan Anda.
+                </p>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById('kalkulator')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="min-h-[44px] py-2 text-xs sm:text-sm font-semibold text-teal-800 hover:text-teal-900 underline underline-offset-4 cursor-pointer text-left wrap-anywhere"
+                  >
+                    Coba hitung penawaran saya
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
       </main>
 
