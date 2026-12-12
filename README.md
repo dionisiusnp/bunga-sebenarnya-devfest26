@@ -7,7 +7,7 @@ Alat hitung transparan untuk melihat biaya asli, bunga efektif tahunan, dan rasi
 ## Demo Langsung
 
 - **Aplikasi Live**: https://bunga-sebenarnya-344294241321.asia-east1.run.app (Google Cloud Run, akses publik, tanpa login)
-- **Video demo (maks. 2 menit)**: diisi setelah diunggah
+- Tangkapan layar aplikasi tersedia pada formulir pengumpulan; demo langsung dapat dicoba di URL Cloud Run di atas.
 
 ---
 
