@@ -14,9 +14,9 @@ Alat hitung transparan untuk melihat biaya asli, bunga efektif tahunan, dan rasi
 ## Cara mencoba cepat untuk juri
 
 1. Buka aplikasi live pada tautan di atas: https://bunga-sebenarnya-344294241321.asia-east1.run.app.
-2. Tekan **Coba contoh** di bilah atas atau buka tombol **Panduan** di sudut kanan bawah untuk melihat ringkasan alur dan pintasan contoh.
-3. Pilih **Isi manual**, lalu buka dropdown **Pilih skenario contoh** untuk menguji skenario **Positif**, **Negatif**, maupun **Tepi**, lalu tekan **Hitung**.
-4. Buka bagian **Kapasitas Kredit**, tekan **Isi data contoh**, lalu pilih skenario **S2 · Mepet** untuk melihat rasio DSR dan selisih terhadap patokan `30%`, `35%`, dan `40%`.
+2. Tekan **Demo otomatis** di bilah atas (atau di dalam modal **Panduan**) untuk menjalankan tur presentasi terpandu 5 langkah (`P2`, `P4`, `P6`, `S1`, `S2`) dengan panel kontrol di kiri bawah (`Sebelumnya`, `Lanjut`, `Keluar demo` atau tombol panah keyboard).
+3. Atau pilih **Isi manual** lalu buka **Pilih skenario contoh** untuk mencoba skenario **Positif**, **Negatif**, maupun **Tepi**—setiap skenario langsung dihitung otomatis begitu dipilih tanpa perlu menekan **Hitung** lagi (kecuali skenario peringatan konfirmasi atau validasi).
+4. Buka bagian **Kapasitas Kredit** lalu gunakan **Isi data contoh** (misalnya **S2 · Mepet**) yang juga langsung menghitung rasio DSR, ringkasan netral, dan perbandingan terhadap patokan `30%`, `35%`, dan `40%`.
 
 ---
 
@@ -58,7 +58,7 @@ Setiap hari masyarakat Indonesia menerima tawaran paylater, cicilan barang, maup
      - **Positif (`P1`–`P6`)**: kasus normal seperti cicilan tanpa bunga, bunga kecil, biaya admin + biaya rutin, tenor 12 bulan, biaya awal di muka, dan pinjaman online harian sekali bayar.
      - **Negatif (`N1`–`N10`)**: kasus validasi kesalahan input seperti harga `0`, tenor `0` atau `361` bulan, nilai negatif atau huruf, tenor desimal `6,5`, serta nominal di atas `Rp 1.000.000.000.000`.
      - **Tepi (`E1`–`E9`)**: kasus batas seperti total bayar lebih kecil dari harga barang, tenor `1` dan `360` bulan, tenor `1` dan `365` hari, serta batas nilai maksimum.
-   - Setiap skenario mengisi kolom tanpa menghitung otomatis dan menampilkan catatan hasil yang diharapkan agar pengguna dapat membandingkannya setelah menekan tombol **Hitung**.
+   - Setiap skenario langsung mengisi kolom dan otomatis menjalankan perhitungan (atau menampilkan pesan validasi/peringatan untuk kasus negatif dan batas) beserta catatan hasil yang diharapkan tanpa perlu menekan tombol **Hitung** lagi.
 8. **Teks bantuan**
    - Setiap kolom input dan label hasil dilengkapi teks bantuan berbahasa sehari-hari yang mudah dipahami serta tombol info **`?`** yang membuka penjelasan singkat beserta contoh angka.
 9. **Panduan penggunaan**

@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, Calculator, Wallet, X } from 'lucide-react';
+import { BookOpen, Calculator, Play, Wallet, X } from 'lucide-react';
 
 interface UsageGuideModalProps {
   open: boolean;
   onClose: () => void;
   onTryOfferP2: () => void;
   onTryCapacityS2: () => void;
+  onStartDemo: () => void;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
 }
 
@@ -81,6 +82,7 @@ export function UsageGuideModal({
   onClose,
   onTryOfferP2,
   onTryCapacityS2,
+  onStartDemo,
   triggerRef,
 }: UsageGuideModalProps) {
   const [activeSection, setActiveSection] = useState<string>(GUIDE_SECTIONS[0].id);
@@ -401,7 +403,15 @@ export function UsageGuideModal({
         </div>
 
         {/* Interactive Quick-Try Footer */}
-        <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onStartDemo}
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-900 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <Play className="w-4 h-4 text-teal-700 shrink-0" aria-hidden="true" />
+            <span>Demo otomatis</span>
+          </button>
           <button
             type="button"
             onClick={onTryOfferP2}

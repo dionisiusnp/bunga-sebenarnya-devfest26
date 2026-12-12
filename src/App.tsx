@@ -1,14 +1,16 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Camera,
   FileEdit,
   HelpCircle,
   Loader2,
+  Play,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
 import { CreditCapacitySection } from './components/CreditCapacitySection.tsx';
+import { DemoStepperBar, type DemoStepConfig } from './components/DemoStepperBar.tsx';
 import { OfferForm } from './components/OfferForm.tsx';
 import { ResultCard } from './components/ResultCard.tsx';
 import { UsageGuideModal } from './components/UsageGuideModal.tsx';
@@ -44,6 +46,58 @@ const EMPTY_OFFER: OfferInput = {
   totalRepayment: null,
   lateFeeNote: null,
 };
+
+const DEMO_STEPS: Array<
+  DemoStepConfig & {
+    kind: 'offer' | 'capacity';
+    scenarioId: string;
+  }
+> = [
+  {
+    stepNumber: 1,
+    totalSteps: 5,
+    kind: 'offer',
+    scenarioId: 'P2',
+    caption:
+      'P2 (Bunga kecil): cicilan Rp 520.000/bln terlihat ringan, bunga efektifnya 14,47%/thn.',
+  },
+  {
+    stepNumber: 2,
+    totalSteps: 5,
+    kind: 'offer',
+    scenarioId: 'P4',
+    caption:
+      'P4 (Cicilan besar): pokok Rp 10 juta selama 12 bulan, total bayar Rp 12 juta (efektif 41,30%/thn).',
+  },
+  {
+    stepNumber: 3,
+    totalSteps: 5,
+    kind: 'offer',
+    scenarioId: 'P6',
+    caption:
+      'P6 (Pinjol harian): terima Rp 800 ribu, kembali Rp 1,2 juta di hari ke-14 (di atas 1.000%/thn).',
+  },
+  {
+    stepNumber: 4,
+    totalSteps: 5,
+    kind: 'capacity',
+    scenarioId: 'S1',
+    caption:
+      'Kapasitas Kredit S1 (Aman): total semua cicilan 18,33% dari penghasilan, masih di bawah patokan 30%.',
+  },
+  {
+    stepNumber: 5,
+    totalSteps: 5,
+    kind: 'capacity',
+    scenarioId: 'S2',
+    caption:
+      'Kapasitas Kredit S2 (Mepet): setelah tawaran baru rasio naik jadi 40,63%, melewati batas 40%.',
+  },
+];
+
+function findOfferScenarioById(id: string): OfferScenario | undefined {
+  return OFFER_SCENARIO_GROUPS.flatMap((g) => g.items).find((s) => s.id === id);
+}
 
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -100,12 +154,14 @@ export default function App() {
   } | null>(null);
   const [loadCapacityScenario, setLoadCapacityScenario] = useState<{
     scenarioId: CapacityScenario['id'];
+    scrollToResult?: boolean;
     nonce: number;
   } | null>(null);
 
   const [adviceQuery, setAdviceQuery] = useState('');
   const [adviceNoticeShown, setAdviceNoticeShown] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [demoStepIndex, setDemoStepIndex] = useState<number | null>(null);
 
   const clearCalculationState = () => {
     summaryAbortRef.current?.abort();
@@ -117,6 +173,95 @@ export default function App() {
     setSummary(null);
     setSummaryLoading(false);
   };
+
+  const runCalculation = useCallback(async (input: OfferInput, shouldScroll = true) => {
+    summaryAbortRef.current?.abort();
+    const controller = new AbortController();
+    summaryAbortRef.current = controller;
+
+    const computed = calculateOffer(input);
+    const fallbackSummary = buildDeterministicSummary(computed);
+    setResult(computed);
+    setErrors([]);
+    setNeedsConfirmation(false);
+    setSummaryLoading(true);
+    setSummary(null);
+
+    if (shouldScroll) {
+      window.setTimeout(() => {
+        resultSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      controller.abort();
+    }, 10_000);
+
+    try {
+      const response = await fetch('/api/summary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ result: computed }),
+        signal: controller.signal,
+      });
+
+      if (summaryAbortRef.current !== controller) {
+        return;
+      }
+
+      if (!response.ok) {
+        setSummary(fallbackSummary);
+        return;
+      }
+
+      const data = (await response.json()) as { summary?: string };
+      setSummary(data.summary?.trim() || fallbackSummary);
+    } catch {
+      if (summaryAbortRef.current === controller) {
+        setSummary(fallbackSummary);
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (summaryAbortRef.current === controller) {
+        setSummaryLoading(false);
+      }
+    }
+  }, []);
+
+  const submitOfferFields = useCallback(
+    (rawToCheck: OfferRawFields, inputToCheck: OfferInput, shouldScroll = true) => {
+      const check = validateOfferForm(rawToCheck, inputToCheck);
+      if (check.errors.length > 0) {
+        summaryAbortRef.current?.abort();
+        summaryAbortRef.current = null;
+        setErrors(check.errors);
+        setNeedsConfirmation(false);
+        setPreviewTotals({ totalPaid: null, baseAmount: null });
+        setResult(null);
+        setSummary(null);
+        setSummaryLoading(false);
+        return;
+      }
+
+      if (check.needsLessThanPriceConfirmation) {
+        summaryAbortRef.current?.abort();
+        summaryAbortRef.current = null;
+        setErrors([]);
+        setNeedsConfirmation(true);
+        setPreviewTotals({
+          totalPaid: check.previewTotalPaid,
+          baseAmount: check.previewBaseAmount,
+        });
+        setResult(null);
+        setSummary(null);
+        setSummaryLoading(false);
+        return;
+      }
+
+      void runCalculation(check.parsedInput, shouldScroll);
+    },
+    [runCalculation],
+  );
 
   const handleOpenManual = () => {
     clearCalculationState();
@@ -159,28 +304,97 @@ export default function App() {
     setSourceLabel('manual');
   };
 
-  const handleSelectScenario = (scenario: OfferScenario) => {
-    clearCalculationState();
-    setExtractError(null);
-    setOfferInput({
-      ...EMPTY_OFFER,
-      singlePayment: scenario.singlePayment,
-      tenorUnit: scenario.tenorUnit,
-    });
-    setRawFields({ ...scenario.rawFields });
-    setSelectedScenario(scenario);
-    setSourceLabel('manual');
+  const handleSelectScenario = useCallback(
+    (scenario: OfferScenario, shouldScroll = true) => {
+      setExtractError(null);
+      const nextOffer: OfferInput = {
+        ...EMPTY_OFFER,
+        singlePayment: scenario.singlePayment,
+        tenorUnit: scenario.tenorUnit,
+      };
+      const nextRaw: OfferRawFields = { ...scenario.rawFields };
+      setOfferInput(nextOffer);
+      setRawFields(nextRaw);
+      setSelectedScenario(scenario);
+      setSourceLabel('manual');
+      setStep('form');
+      submitOfferFields(nextRaw, nextOffer, shouldScroll);
+    },
+    [submitOfferFields],
+  );
+
+  const applyDemoStep = useCallback(
+    (index: number) => {
+      const target = DEMO_STEPS[index];
+      if (!target) return;
+      setDemoStepIndex(index);
+
+      if (target.kind === 'offer') {
+        const scenario = findOfferScenarioById(target.scenarioId);
+        if (scenario) {
+          handleSelectScenario(scenario, true);
+        }
+      } else {
+        setLoadCapacityScenario((prev) => ({
+          scenarioId: target.scenarioId as CapacityScenario['id'],
+          scrollToResult: true,
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+      }
+    },
+    [handleSelectScenario],
+  );
+
+  const handleStartDemo = () => {
+    setGuideOpen(false);
+    applyDemoStep(0);
   };
 
+  const handleExitDemo = useCallback(() => {
+    setDemoStepIndex(null);
+  }, []);
+
+  // Keyboard navigation during guided demo (ArrowRight, ArrowLeft, Escape)
+  useEffect(() => {
+    if (demoStepIndex === null || guideOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const active = document.activeElement;
+      const isEditingField =
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLSelectElement;
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleExitDemo();
+        return;
+      }
+
+      if (isEditingField) return;
+
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        if (demoStepIndex < DEMO_STEPS.length - 1) {
+          applyDemoStep(demoStepIndex + 1);
+        }
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        if (demoStepIndex > 0) {
+          applyDemoStep(demoStepIndex - 1);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [demoStepIndex, guideOpen, applyDemoStep, handleExitDemo]);
+
   const handleTryOfferP2FromGuide = () => {
-    const p2 = OFFER_SCENARIO_GROUPS.flatMap((g) => g.items).find((s) => s.id === 'P2');
+    const p2 = findOfferScenarioById('P2');
     setGuideOpen(false);
     if (p2) {
-      handleSelectScenario(p2);
-      setStep('form');
-      window.setTimeout(() => {
-        document.getElementById('kalkulator')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 60);
+      handleSelectScenario(p2, true);
     }
   };
 
@@ -188,6 +402,7 @@ export default function App() {
     setGuideOpen(false);
     setLoadCapacityScenario((prev) => ({
       scenarioId: 'S2',
+      scrollToResult: false,
       nonce: (prev?.nonce ?? 0) + 1,
     }));
     window.setTimeout(() => {
@@ -270,79 +485,8 @@ export default function App() {
     }
   };
 
-  const runCalculation = async (input: OfferInput) => {
-    summaryAbortRef.current?.abort();
-    const controller = new AbortController();
-    summaryAbortRef.current = controller;
-
-    const computed = calculateOffer(input);
-    const fallbackSummary = buildDeterministicSummary(computed);
-    setResult(computed);
-    setErrors([]);
-    setNeedsConfirmation(false);
-    setSummaryLoading(true);
-    setSummary(null);
-
-    setTimeout(() => {
-      resultSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-
-    const timeoutId = window.setTimeout(() => {
-      controller.abort();
-    }, 10_000);
-
-    try {
-      const response = await fetch('/api/summary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ result: computed }),
-        signal: controller.signal,
-      });
-
-      if (summaryAbortRef.current !== controller) {
-        return;
-      }
-
-      if (!response.ok) {
-        setSummary(fallbackSummary);
-        return;
-      }
-
-      const data = (await response.json()) as { summary?: string };
-      setSummary(data.summary?.trim() || fallbackSummary);
-    } catch {
-      if (summaryAbortRef.current === controller) {
-        setSummary(fallbackSummary);
-      }
-    } finally {
-      window.clearTimeout(timeoutId);
-      if (summaryAbortRef.current === controller) {
-        setSummaryLoading(false);
-      }
-    }
-  };
-
   const handleSubmitForm = () => {
-    const check = validateOfferForm(rawFields, offerInput);
-    if (check.errors.length > 0) {
-      setErrors(check.errors);
-      setNeedsConfirmation(false);
-      setResult(null);
-      return;
-    }
-
-    if (check.needsLessThanPriceConfirmation) {
-      setErrors([]);
-      setNeedsConfirmation(true);
-      setPreviewTotals({
-        totalPaid: check.previewTotalPaid,
-        baseAmount: check.previewBaseAmount,
-      });
-      setResult(null);
-      return;
-    }
-
-    void runCalculation(check.parsedInput);
+    submitOfferFields(rawFields, offerInput, true);
   };
 
   const handleConfirmLessThanPrice = () => {
@@ -353,7 +497,7 @@ export default function App() {
       setResult(null);
       return;
     }
-    void runCalculation(check.parsedInput);
+    void runCalculation(check.parsedInput, true);
   };
 
   const handleAdviceCheckSubmit = (e: React.FormEvent) => {
@@ -373,18 +517,20 @@ export default function App() {
     }, 50);
   };
 
+  const activeDemoStep = demoStepIndex !== null ? DEMO_STEPS[demoStepIndex] : null;
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      {/* Compact Top Bar (<= 56px height, 3 zones) */}
-      <header className="sticky top-0 z-30 h-14 bg-white/90 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
+      {/* Compact Top Bar (3 zones) */}
+      <header className="sticky top-0 z-30 min-h-14 bg-white/90 backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-6xl mx-auto min-h-14 px-3 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 sm:gap-6">
           <a
             href="#kalkulator"
             onClick={(e) => {
               e.preventDefault();
               handleReset();
             }}
-            className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="text-sm min-[375px]:text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
             Bunga Sebenarnya
           </a>
@@ -419,11 +565,19 @@ export default function App() {
             </a>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleStartDemo}
+              className="min-h-[44px] px-2.5 sm:px-3.5 py-2 text-[11px] min-[375px]:text-xs sm:text-sm font-semibold text-teal-900 border border-teal-700 bg-teal-50 hover:bg-teal-100 rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Demo otomatis</span>
+            </button>
             <button
               type="button"
               onClick={handleUseSample}
-              className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-2.5 sm:px-4 py-2 text-[11px] min-[375px]:text-xs sm:text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Coba contoh
             </button>
@@ -433,7 +587,9 @@ export default function App() {
 
       <main
         id="kalkulator"
-        className="flex-1 max-w-6xl w-full min-w-0 mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-24 space-y-8"
+        className={`flex-1 max-w-6xl w-full min-w-0 mx-auto px-4 sm:px-6 pt-6 sm:pt-10 space-y-8 ${
+          activeDemoStep ? 'pb-44 sm:pb-32' : 'pb-24'
+        }`}
       >
         {/* Privacy & Disclaimer Notice */}
         <div className="min-w-0 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
@@ -620,7 +776,7 @@ export default function App() {
                 sourceLabel={sourceLabel}
                 onReset={handleReset}
                 onUseSample={handleUseSample}
-                onSelectScenario={handleSelectScenario}
+                onSelectScenario={(sc) => handleSelectScenario(sc, true)}
                 onClearManual={handleClearManual}
                 selectedScenario={selectedScenario}
               />
@@ -642,7 +798,7 @@ export default function App() {
               </div>
             </div>
 
-            <div ref={resultSectionRef} className="lg:col-span-6 min-w-0">
+            <div ref={resultSectionRef} className="lg:col-span-6 min-w-0 scroll-mt-20">
               {result ? (
                 <ResultCard
                   result={result}
@@ -655,7 +811,8 @@ export default function App() {
                   <h2 className="text-lg font-bold text-slate-900">Menunggu tombol Hitung</h2>
                   <p className="leading-relaxed">
                     Periksa angka pada formulir konfirmasi. Perhitungan hanya berjalan setelah Anda
-                    menekan tombol <strong className="text-slate-900">Hitung</strong>.
+                    menekan tombol <strong className="text-slate-900">Hitung</strong>, atau langsung
+                    pilih salah satu dari <strong className="text-slate-900">Pilih skenario contoh</strong>.
                   </p>
                   <p className="text-xs text-slate-500 leading-relaxed">
                     Untuk cicilan bulanan, biaya awal dikurangkan dari dana yang diterima pada
@@ -668,7 +825,7 @@ export default function App() {
         )}
 
         {/* Kapasitas Kredit Section (usable standalone or connected from an offer) */}
-        <div ref={capacitySectionRef} className="min-w-0">
+        <div ref={capacitySectionRef} className="min-w-0 scroll-mt-20">
           <CreditCapacitySection
             prefillOffer={prefillCapacityOffer}
             loadScenarioRequest={loadCapacityScenario}
@@ -743,14 +900,32 @@ export default function App() {
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white pb-20 sm:pb-6">
+      <footer className={`border-t border-slate-200 bg-white ${activeDemoStep ? 'pb-40 sm:pb-24' : 'pb-20 sm:pb-6'}`}>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 wrap-anywhere">
           <span>Bunga Sebenarnya · Alat hitung biaya cicilan dan pinjaman</span>
           <span>Gambar diproses di memori dan tidak disimpan</span>
         </div>
       </footer>
 
-      {/* Fixed Floating Guide Button */}
+      {/* Guided Presentation Stepper Bar (bottom-left) */}
+      {activeDemoStep && (
+        <DemoStepperBar
+          step={activeDemoStep}
+          onPrev={() => {
+            if (demoStepIndex !== null && demoStepIndex > 0) {
+              applyDemoStep(demoStepIndex - 1);
+            }
+          }}
+          onNext={() => {
+            if (demoStepIndex !== null && demoStepIndex < DEMO_STEPS.length - 1) {
+              applyDemoStep(demoStepIndex + 1);
+            }
+          }}
+          onExit={handleExitDemo}
+        />
+      )}
+
+      {/* Fixed Floating Guide Button (bottom-right) */}
       <button
         ref={guideTriggerRef}
         type="button"
@@ -770,6 +945,7 @@ export default function App() {
         onClose={() => setGuideOpen(false)}
         onTryOfferP2={handleTryOfferP2FromGuide}
         onTryCapacityS2={handleTryCapacityS2FromGuide}
+        onStartDemo={handleStartDemo}
         triggerRef={guideTriggerRef}
       />
     </div>

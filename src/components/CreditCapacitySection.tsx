@@ -38,6 +38,7 @@ interface CreditCapacitySectionProps {
   } | null;
   loadScenarioRequest?: {
     scenarioId: CapacityScenario['id'];
+    scrollToResult?: boolean;
     nonce: number;
   } | null;
 }
@@ -118,7 +119,7 @@ export function CreditCapacitySection({
     }
   }, [prefillOffer]);
 
-  // Load a specific scenario when triggered from Usage Guide ("Coba kapasitas kredit")
+  // Load a specific scenario when triggered from Usage Guide or Demo Stepper
   useEffect(() => {
     if (!loadScenarioRequest || loadScenarioRequest.nonce === lastScenarioNonceRef.current) {
       return;
@@ -126,7 +127,7 @@ export function CreditCapacitySection({
     lastScenarioNonceRef.current = loadScenarioRequest.nonce;
     const match = CAPACITY_SCENARIOS.find((s) => s.id === loadScenarioRequest.scenarioId);
     if (match) {
-      handleSelectScenario(match, false);
+      handleSelectScenario(match, Boolean(loadScenarioRequest.scrollToResult));
     }
   }, [loadScenarioRequest]);
 
@@ -202,7 +203,7 @@ export function CreditCapacitySection({
     setResult(nextRes);
     if (shouldScroll) {
       window.setTimeout(() => {
-        resultAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        resultAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 60);
     }
     void fetchSummaryNonBlocking(nextRes);
@@ -733,7 +734,10 @@ export function CreditCapacitySection({
 
       {/* Results Block (Rendered immediately without waiting for summary) */}
       {result && (
-        <div ref={resultAnchorRef} className="pt-6 border-t border-slate-200 space-y-6 min-w-0">
+        <div
+          ref={resultAnchorRef}
+          className="scroll-mt-20 pt-6 border-t border-slate-200 space-y-6 min-w-0"
+        >
           {/* Status notes */}
           {(result.emptyCreditsNote || result.singlePaymentNote) && (
             <div className="space-y-2 wrap-anywhere">
